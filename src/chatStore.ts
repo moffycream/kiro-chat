@@ -90,10 +90,20 @@ export class ChatStore {
   }
 
   remove(id: string): Thenable<void> | Promise<void> {
-    this.removeFile(id);
+    return this.removeMany([id]);
+  }
+
+  /**
+   * Forget several chats with one index write. Removing them one `remove` at a
+   * time would rewrite the index once per chat, and the index is part of the
+   * globalState blob VS Code rewrites whole.
+   */
+  removeMany(ids: readonly string[]): Thenable<void> | Promise<void> {
+    const gone = new Set(ids);
+    for (const id of gone) this.removeFile(id);
     return this.memento.update(
       CHAT_INDEX_KEY,
-      this.index().filter((entry) => entry.id !== id)
+      this.index().filter((entry) => !gone.has(entry.id))
     );
   }
 

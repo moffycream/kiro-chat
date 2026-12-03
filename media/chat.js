@@ -5218,6 +5218,28 @@
     wrap.appendChild(bar);
 
     const allGroups = view.groups || [];
+    /*
+     * Deleting one row at a time is the only way through a long list without
+     * this. It clears what the list shows except the chat on screen, so it is
+     * offered only when there is something besides that one; the extension
+     * confirms with the count before anything is removed.
+     */
+    const clearable = allGroups.reduce(
+      (sum, g) => sum + (g.chats || []).filter((chat) => chat.id !== view.openId).length,
+      0
+    );
+    if (clearable > 0) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "linkish history-clear";
+      clear.dataset.act = "clearAll";
+      clear.textContent = "Clear all";
+      clear.title =
+        clearable === 1
+          ? "Delete the past chat in this folder"
+          : "Delete all " + clearable + " past chats in this folder";
+      bar.appendChild(clear);
+    }
     const query = historyQuery.trim().toLowerCase();
     const groups = allGroups
       .map((group) => ({
@@ -5336,6 +5358,8 @@
         vscode.postMessage({ type: "openChat", id: target.dataset.id });
       } else if (act === "delete") {
         vscode.postMessage({ type: "deleteChat", id: target.dataset.id });
+      } else if (act === "clearAll") {
+        vscode.postMessage({ type: "clearHistory" });
       }
     });
 

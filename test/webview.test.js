@@ -3329,6 +3329,25 @@ test("the bar appears as soon as the review opens", () => {
 });
 
 /*
+ * Past chats can be cleared in one go, both halves: the list offers it, the
+ * provider answers it, and the chat on screen is never part of it.
+ */
+test("the history list can clear every past chat at once", () => {
+  const list = sliceFrom(js, "function renderHistory()");
+  assert.match(list, /dataset\.act = "clearAll"/, "the list offers Clear all");
+  assert.match(list, /chat\.id !== view\.openId/, "counting only the chats besides the open one");
+  assert.match(list, /type: "clearHistory"/, "and asks the extension to do it");
+
+  const handler = sliceFrom(provider, 'case "clearHistory"');
+  assert.match(handler, /this\.clearHistory\(\)/, "the provider handles it");
+  const clear = sliceFrom(provider, "async clearHistory()");
+  assert.match(clear, /forWorkspace\(/, "only this folder's chats");
+  assert.match(clear, /id !== this\.chatId/, "never the chat on screen");
+  assert.match(clear, /modal: true/, "after one confirmation");
+  assert.match(clear, /removeMany\(ids\)/, "in one write");
+});
+
+/*
  * Every message the provider posts about changes needs a handler here.
  *
  * The webview half of the bar went missing once. Nothing failed loudly: the

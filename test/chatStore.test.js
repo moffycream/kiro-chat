@@ -87,6 +87,19 @@ test("removing a chat removes its file and its row", async () => {
   assert.ok(!fs.existsSync(path.join(dir, "a.json")));
 });
 
+test("clearing several chats removes their files and rows in one index write", async () => {
+  const dir = tempDir();
+  const m = memento();
+  const store = new ChatStore(dir, m);
+  for (const id of ["a", "b", "c", "keep"]) await store.save(chat(id, 1), 100);
+  const writesBefore = m.writes.length;
+  await store.removeMany(["a", "b", "c"]);
+  assert.equal(m.writes.length - writesBefore, 1, "one index write, not one per chat");
+  assert.deepEqual(store.index().map((e) => e.id), ["keep"]);
+  for (const id of ["a", "b", "c"]) assert.ok(!fs.existsSync(path.join(dir, `${id}.json`)));
+  assert.ok(fs.existsSync(path.join(dir, "keep.json")), "a chat not named is left alone");
+});
+
 test("a listed chat whose file is gone still opens, empty, rather than vanishing", async () => {
   const dir = tempDir();
   const store = new ChatStore(dir, memento());

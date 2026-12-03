@@ -2915,6 +2915,17 @@ button:disabled {
   margin-bottom: 10px;
 }
 
+/* Across from Back, and in the error colour: it deletes, Back does not. */
+.history-clear {
+  margin-left: auto;
+  margin-right: -7px;
+  color: var(--vscode-errorForeground);
+}
+
+.history-clear:hover {
+  color: var(--vscode-errorForeground);
+}
+
 .history-search {
   width: 100%;
   box-sizing: border-box;

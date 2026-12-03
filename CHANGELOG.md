@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.43.4
+
+- **Past chats can be cleared all at once.** The chat history list has a **Clear all** link
+  beside *Back to chat*, and the Command Palette has *Kiro Chat: Clear Chat History*. One
+  confirmation, which says how many chats will go, deletes every past chat for the open folder.
+  The chat you are in is kept. Before, the only way was the × on each row, one at a time.
+
 ## 0.43.3
 
 - **The changed-files card is compact and no longer covers the chat.** It is now one row —

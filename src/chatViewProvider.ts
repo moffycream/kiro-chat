@@ -654,6 +654,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         case "openChat":
           await this.openChat(String(message.id ?? ""));
           break;
+        case "clearHistory":
+          await this.clearHistory();
+          break;
         case "deleteChat":
           await this.deleteChat(String(message.id ?? ""));
           break;
@@ -956,6 +959,37 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       this.postChatId();
       this.post({ type: "cleared" });
     }
+    this.postHistory();
+  }
+
+  /**
+   * Forget every past chat in this folder at once — one confirmation instead
+   * of one per row. Only the chats the history list shows (this folder, this
+   * agent) are touched, and the one on screen is kept: deleting it would empty
+   * the panel under the user mid-conversation, which is not what clearing the
+   * *history* asks for.
+   */
+  async clearHistory(): Promise<void> {
+    this.flushChats();
+    const ids = forAgent(forWorkspace(this.allChats(), this.workspaceCwd()), this.configuredAgent())
+      .map((record) => record.id)
+      .filter((id) => id !== this.chatId);
+    if (ids.length === 0) {
+      vscode.window.showInformationMessage("There are no past chats in this folder to clear.");
+      return;
+    }
+    const answer = await vscode.window.showWarningMessage(
+      ids.length === 1 ? "Delete 1 past chat?" : `Delete ${ids.length} past chats?`,
+      {
+        modal: true,
+        detail:
+          "Every past chat for this folder is removed and cannot be reopened. The chat you are in now is kept.",
+      },
+      "Delete all"
+    );
+    if (answer !== "Delete all") return;
+    await this.chats.removeMany(ids);
+    this.output.appendLine(`Cleared ${ids.length} past chat(s) for this folder.`);
     this.postHistory();
   }
 

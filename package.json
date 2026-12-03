@@ -2,7 +2,7 @@
   "name": "kiro-agent-chat",
   "displayName": "Kiro Agent Chat (Unofficial)",
   "description": "Chat with the Kiro agent inside VS Code, like Copilot Chat.",
-  "version": "0.43.3",
+  "version": "0.43.4",
   "publisher": "moffycream",
   "license": "MIT",
   "engines": {
@@ -89,6 +89,10 @@
         "command": "kiroChat.showHistory",
         "title": "Kiro Chat: Past Chats",
         "icon": "$(history)"
+      },
+      {
+        "command": "kiroChat.clearHistory",
+        "title": "Kiro Chat: Clear Chat History"
       },
       {
         "command": "kiroChat.openMemory",

@@ -56,6 +56,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.commands.registerCommand("kiroChat.showHistory", () => provider.showHistory()),
 
+    vscode.commands.registerCommand("kiroChat.clearHistory", () => provider.clearHistory()),
+
     // Kiro reads these files itself, on every turn. These commands only open
     // them — the panel gave no sign they existed, which was the whole gap.
     vscode.commands.registerCommand("kiroChat.openMemory", () => provider.openMemory("project")),
