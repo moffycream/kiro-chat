@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.43.3
+
+- **The changed-files card is compact and no longer covers the chat.** It is now one row —
+  "7 files changed +181 −105" with **Undo** and **Keep** beside it — and the file list folds
+  behind that row once a turn changes more than three files. Click the row to unfold it; a long
+  list scrolls inside the card instead of growing over the conversation. Each file shows git's
+  letter (A, M, D), its name, its folder in grey and its line counts, and the card uses the same
+  look as the message box instead of a bright blue border.
+
+## 0.43.2
+
+- **The "Kiro changed N files" card shows what changed, not just where.** Each file now
+  carries its line counts (`+12 −3`, in the Explorer's git colours), and clicking a name
+  opens a diff of that file: as it was before Kiro's turn on the left, as it is now on the
+  right. Before, clicking only opened the file, with nothing to say which lines were new.
+  A deleted file opens a diff against nothing, so you can see what was removed. Once the
+  card is answered, a click simply opens the file as before.
+
 ## 0.43.1
 
 - **The panel shows its zoom level.** When the chat is zoomed away from 100%, the status row

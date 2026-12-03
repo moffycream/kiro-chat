@@ -3315,16 +3315,48 @@ button:disabled {
   overflow-y: auto;
 }
 
+/*
+ * The same surface as the message box under it, so the two read as one stack
+ * at the foot of the panel. It used to wear the focus colour as its border,
+ * which made a card that is simply waiting look like something demanding
+ * attention, beside a box that is not focused at all.
+ */
 .change-bar {
   flex: 0 0 auto;
-  padding: 9px 11px;
+  padding: 5px 6px 5px 8px;
   border-radius: var(--radius);
-  border: 1px solid var(--vscode-focusBorder);
-  background: var(--vscode-textBlockQuote-background, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  background: var(--vscode-input-background);
+  font-size: 0.92em;
 }
 
+/* One row: what changed on the left, the two decisions on the right. */
+.change-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/*
+ * A basis rather than auto: with auto the nowrap text claims the whole row and
+ * the buttons wrap under it even when there is room. The row only wraps once
+ * the summary would be squeezed below a short filename and its counts.
+ */
 .change-summary {
-  font-size: 0.92em;
+  flex: 1 1 13em;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.change-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /*
@@ -3333,23 +3365,18 @@ button:disabled {
  * paints as a solid primary-coloured block.
  */
 button.change-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 0;
+  padding: 2px 0;
   border: none;
   border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 0.92em;
   text-align: left;
   cursor: pointer;
 }
 
 button.change-summary:hover {
+  background: none;
   text-decoration: underline;
 }
 
@@ -3360,60 +3387,182 @@ button.change-summary:hover {
   line-height: 1;
 }
 
-.change-files {
-  margin: 8px 0 0;
-  padding-left: 1.1em;
-  font-size: 0.85em;
-  color: var(--vscode-descriptionForeground);
-}
-
-.change-files li {
-  margin-bottom: 2px;
-}
-
-/*
- * A changed file's name is a link to it. Styled as inline text, not a button:
- * the row is a list of files, and a chip or a filled button would compete with
- * the Keep/Undo actions below. Underline-on-hover is the same affordance the
- * review summary uses, so the two read as the same kind of thing.
- */
-.change-file-link,
-.change-summary-link {
-  padding: 0;
+/* The "N files changed" header folds the list; plain text, not a button. */
+.change-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px 2px 0;
   border: none;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.change-file-link:hover,
-.change-summary-link:hover {
-  text-decoration: underline;
-  color: var(--vscode-textLink-foreground);
+.change-toggle:hover {
+  background: none;
+  color: var(--vscode-foreground);
 }
 
-.change-file-link:focus-visible,
-.change-summary-link:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 2px;
+.change-chevron {
+  flex: 0 0 auto;
+  width: 0.8em;
+  font-size: 1.15em;
+  opacity: 0.6;
 }
 
-/* What happened to each file, without a legend to look up. */
-.change-files li[data-kind="created"]::marker {
-  content: "+ ";
+.change-chevron::before {
+  content: "›";
+  display: inline-block;
+  line-height: 1;
+  transition: transform 120ms ease;
 }
 
-.change-files li[data-kind="deleted"]::marker {
-  content: "\2212 ";
+.change-toggle[aria-expanded="true"] .change-chevron::before {
+  transform: rotate(90deg);
+}
+
+.change-toggle:hover .change-chevron {
+  opacity: 1;
 }
 
 .change-actions {
+  flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.change-actions button {
+  padding: 2px 10px;
+  line-height: 1.4;
+}
+
+/*
+ * A big turn scrolls inside its own list rather than growing the card over
+ * the conversation it is pinned on top of.
+ */
+.change-files {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--menu-separator);
+  max-height: min(30vh, 168px);
+  overflow-y: auto;
+}
+
+/*
+ * A changed file's row is a link to its diff. Styled as a list row with a
+ * hover tint, not a button: a filled button per file would compete with the
+ * Keep / Undo decisions beside the header.
+ */
+.change-file-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.change-file-link {
+  cursor: pointer;
+}
+
+/* A row with no path to diff: the same layout, nothing to press. */
+.change-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.change-file-link:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-list-hoverForeground, inherit);
+}
+
+.change-summary-link {
+  cursor: pointer;
+}
+
+.change-summary-link:hover .change-name {
+  text-decoration: underline;
+}
+
+.change-file-link:focus-visible,
+.change-summary-link:focus-visible,
+.change-toggle:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/* A, M or D — git's letters, in the Explorer's colours for them. */
+.change-kind {
+  flex: 0 0 auto;
+  width: 1.1em;
+  text-align: center;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+[data-kind="created"] .change-kind {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+[data-kind="deleted"] .change-kind {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+}
+
+[data-kind="deleted"] .change-name {
+  text-decoration: line-through;
+}
+
+/* The name is what you scan for; the folder gives way first. */
+.change-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.change-dir {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* "+12 −3", in the colours the Explorer uses for git's added and deleted files. */
+.change-stat {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+.change-stat-added {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+
+.change-stat-removed {
+  margin-left: 4px;
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
 }
 
 /* --- slash commands ------------------------------------------------ */

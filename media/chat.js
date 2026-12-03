@@ -5384,6 +5384,55 @@
   /** What the last finished turn changed, if it has not been answered yet. */
   let pendingChanges = null;
 
+  /*
+   * "+12 −3" beside a changed file, the way a git client shows it: how big the
+   * change is, before deciding whether to look. Absent counts (an older
+   * extension host) draw nothing rather than a zero.
+   */
+  function changeStat(file) {
+    const stat = document.createElement("span");
+    stat.className = "change-stat";
+    const parts = [];
+    if (Number.isFinite(file.added) && file.added > 0) parts.push(["added", `+${file.added}`]);
+    if (Number.isFinite(file.removed) && file.removed > 0) {
+      parts.push(["removed", `\u2212${file.removed}`]);
+    }
+    for (const [kind, text] of parts) {
+      const part = document.createElement("span");
+      part.className = `change-stat-${kind}`;
+      part.textContent = text;
+      stat.appendChild(part);
+    }
+    if (parts.length) {
+      stat.setAttribute(
+        "aria-label",
+        `${file.added || 0} lines added, ${file.removed || 0} removed`
+      );
+    } else {
+      stat.hidden = true;
+    }
+    return stat;
+  }
+
+  /*
+   * Whether the multi-file list is unfolded. A few files are shown straight
+   * away, because "3 files" is not something you can agree to without their
+   * names; past that the list folds behind its header, or a big turn's card
+   * stands taller than the conversation it is pinned over. Reset per turn.
+   */
+  const CHANGE_LIST_OPEN_UP_TO = 3;
+  let changeListOpen = false;
+
+  /** Split "a/b/c.ts" into the name you scan for and the folder beside it. */
+  function splitChangePath(label) {
+    const parts = String(label || "").split(/[\\/]/);
+    const name = parts.pop() || "";
+    return { name, dir: parts.join("/") };
+  }
+
+  /** The git-style letter beside a file: what happened to it, at a glance. */
+  const CHANGE_KIND_LETTER = { created: "A", modified: "M", deleted: "D" };
+
   function renderChangeBar() {
     const review = pendingReview;
     const changes = pendingChanges;
@@ -5396,43 +5445,53 @@
     changeBar.innerHTML = "";
     changeBar.hidden = false;
 
+    /*
+     * One row: what changed on the left, the two decisions on the right. The
+     * card used to stack a sentence, a list and a row of wide buttons, so even
+     * one file cost four lines of the transcript it floats over.
+     */
+    const head = document.createElement("div");
+    head.className = "change-head";
+
     // While a review is open the summary is itself the way through the
     // changes, the way a merge conflict is walked: click it and the editor
     // goes to a change, click it again and it goes to the next one. A separate
     // button for that was a third thing competing with the two decisions.
     const summary = document.createElement(review ? "button" : "div");
     summary.className = "change-summary";
+    let list = null;
     if (review) {
       const left = Math.max(0, review.hunks - review.decided);
       const name = review.path.split(/[\\/]/).pop();
       summary.type = "button";
       summary.title = "Show this change in the editor. Click again for the next one.";
-      summary.textContent =
-        left === 1
-          ? `Reviewing ${name} — 1 change left`
-          : `Reviewing ${name} — ${left} changes left`;
+      const text = document.createElement("span");
+      text.className = "change-title";
+      text.textContent =
+        left === 1 ? `Reviewing ${name} — 1 change left` : `Reviewing ${name} — ${left} changes left`;
       const hint = document.createElement("span");
       hint.className = "change-jump";
       hint.textContent = "›";
-      summary.appendChild(hint);
+      summary.append(text, hint);
       summary.addEventListener("click", () => {
         vscode.postMessage({ type: "gotoChange" });
       });
-    } else {
-      summary.textContent = changes.text || `${agentName} changed some files.`;
+    } else if (changes.files.length === 1) {
       /*
-       * A single changed file names itself in the summary, so the summary is
-       * the link to it — click "Kiro changed src/app.ts." and the file opens.
-       * The multi-file list below carries its own links. A lone deleted file
-       * has nothing to open, so it stays a plain sentence.
+       * A single changed file is named in the header, so the header is the
+       * link: click it and the diff of what the turn did to that file opens.
        */
-      const only = changes.files.length === 1 ? changes.files[0] : null;
-      if (only && only.path && only.kind !== "deleted") {
+      const only = changes.files[0];
+      const { name, dir } = splitChangePath(only.label || only.path);
+      summary.dataset.kind = only.kind;
+      summary.append(...changeFileParts(only, name, dir));
+      summary.appendChild(changeStat(only));
+      if (only.path) {
         summary.classList.add("change-summary-link");
-        summary.title = `Open ${only.label || only.path}`;
+        summary.title = `Show what changed in ${only.label || only.path}`;
         summary.setAttribute("role", "button");
         summary.setAttribute("tabindex", "0");
-        const open = () => vscode.postMessage({ type: "openFile", path: only.path });
+        const open = () => vscode.postMessage({ type: "openChangeDiff", path: only.path });
         summary.addEventListener("click", open);
         summary.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -5441,52 +5500,77 @@
           }
         });
       }
-    }
-    changeBar.appendChild(summary);
+    } else {
+      const count = changes.files.length;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "change-toggle";
+      toggle.setAttribute("aria-expanded", String(changeListOpen));
+      toggle.setAttribute("aria-controls", "change-files");
+      toggle.title = changeListOpen ? "Hide the changed files" : "Show the changed files";
+      const chevron = document.createElement("span");
+      chevron.className = "change-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      const title = document.createElement("span");
+      title.className = "change-title";
+      title.textContent = `${count} files changed`;
+      const totals = {
+        added: changes.files.reduce((sum, f) => sum + (Number(f.added) || 0), 0),
+        removed: changes.files.reduce((sum, f) => sum + (Number(f.removed) || 0), 0),
+      };
+      toggle.append(chevron, title, changeStat(totals));
+      toggle.addEventListener("click", () => {
+        changeListOpen = !changeListOpen;
+        toggle.setAttribute("aria-expanded", String(changeListOpen));
+        toggle.title = changeListOpen ? "Hide the changed files" : "Show the changed files";
+        if (list) list.hidden = !changeListOpen;
+      });
+      summary.appendChild(toggle);
 
-    // Naming them matters: "3 files" is not something you can agree to.
-    if (!review && changes.files.length > 1) {
-      const list = document.createElement("ul");
+      list = document.createElement("ul");
       list.className = "change-files";
+      list.id = "change-files";
+      list.hidden = !changeListOpen;
       for (const file of changes.files) {
         const item = document.createElement("li");
         item.dataset.kind = file.kind;
-        const name = file.label || file.path;
+        const label = file.label || file.path;
+        const { name, dir } = splitChangePath(label);
         /*
-         * A changed file that still exists is a link to it. Clicking a path in
-         * the summary and having nothing happen is the small friction this
-         * removes — the file Kiro just changed is the one you want to look at.
-         * A deleted file has nothing to open, so it stays plain text rather
-         * than a link that would only ever fail.
+         * Clicking a name shows what the turn did to that file — a diff against
+         * the snapshot taken before Kiro ran — rather than just opening it,
+         * because the file on its own does not say which lines are new. A
+         * deleted file is diffed against nothing, so it is a link too.
          */
-        if (file.path && file.kind !== "deleted") {
-          const link = document.createElement("button");
-          link.type = "button";
-          link.className = "change-file-link";
-          link.textContent = name;
-          link.title = `Open ${name}`;
-          link.addEventListener("click", () => {
-            vscode.postMessage({ type: "openFile", path: file.path });
+        const row = document.createElement(file.path ? "button" : "div");
+        row.className = file.path ? "change-file-link" : "change-file";
+        row.append(...changeFileParts(file, name, dir));
+        row.appendChild(changeStat(file));
+        if (file.path) {
+          row.type = "button";
+          row.title = `Show what changed in ${label}`;
+          row.addEventListener("click", () => {
+            vscode.postMessage({ type: "openChangeDiff", path: file.path });
           });
-          item.appendChild(link);
-        } else {
-          item.textContent = name;
         }
+        item.appendChild(row);
         list.appendChild(item);
       }
-      changeBar.appendChild(list);
     }
+    head.appendChild(summary);
 
     const actions = document.createElement("div");
     actions.className = "change-actions";
 
     const keep = document.createElement("button");
     keep.type = "button";
-    keep.textContent = "Keep all changes";
+    keep.textContent = "Keep";
+    keep.title = "Keep all changes";
     const undo = document.createElement("button");
     undo.type = "button";
     undo.className = "ghost";
-    undo.textContent = review ? "Reject all changes" : "Undo all changes";
+    undo.textContent = review ? "Reject" : "Undo";
+    undo.title = review ? "Reject all changes" : "Undo all changes";
 
     const settle = () => {
       keep.disabled = true;
@@ -5504,9 +5588,26 @@
       vscode.postMessage({ type: "undoChanges" });
     });
 
-    actions.appendChild(keep);
     actions.appendChild(undo);
-    changeBar.appendChild(actions);
+    actions.appendChild(keep);
+    head.appendChild(actions);
+    changeBar.appendChild(head);
+    if (list) changeBar.appendChild(list);
+  }
+
+  /** The letter, the name and its folder: the left half of a changed-file row. */
+  function changeFileParts(file, name, dir) {
+    const kind = document.createElement("span");
+    kind.className = "change-kind";
+    kind.textContent = CHANGE_KIND_LETTER[file.kind] || "M";
+    kind.title = file.kind === "created" ? "Added" : file.kind === "deleted" ? "Deleted" : "Modified";
+    const nameEl = document.createElement("span");
+    nameEl.className = "change-name";
+    nameEl.textContent = name;
+    const dirEl = document.createElement("span");
+    dirEl.className = "change-dir";
+    dirEl.textContent = dir;
+    return dir ? [kind, nameEl, dirEl] : [kind, nameEl];
   }
 
   // ---------------------------------------------------------------
@@ -5832,6 +5933,7 @@
       case "turnChanges":
         finishAgentBubble();
         pendingChanges = { text: message.text, files: message.files || [] };
+        changeListOpen = pendingChanges.files.length <= CHANGE_LIST_OPEN_UP_TO;
         renderChangeBar();
         break;
 

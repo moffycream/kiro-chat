@@ -3250,37 +3250,71 @@ test("keep or undo is pinned above the composer, outside the transcript", () => 
 });
 
 /*
- * The changed files in the end-of-turn card are links to the files.
+ * The changed files in the end-of-turn card show what changed, not just where.
  *
- * After an autopilot turn the card names what changed; clicking a name should
- * open that file, reusing the same `openFile` message the attachment chips
- * use. A deleted file has nothing to open, so it stays plain text rather than
- * a link that would only ever fail.
+ * Opening the file alone said nothing about which lines Kiro wrote, so a name
+ * in the card opens a diff against the pre-turn snapshot (`openChangeDiff`),
+ * and each name carries its "+12 -3". A deleted file is diffed against
+ * nothing, so it is a link as well.
  */
-test("a changed file in the summary opens the file when clicked", () => {
+test("a changed file in the summary opens its diff when clicked", () => {
   const renderer = sliceFrom(js, "function renderChangeBar()");
 
-  // The multi-file list builds a link per file that posts openFile.
   assert.match(renderer, /change-file-link/, "each file is a link");
   assert.match(
     renderer,
-    /type: "openFile", path: file\.path/,
-    "and clicking it opens that file"
+    /type: "openChangeDiff", path: file\.path/,
+    "and clicking it shows that file's diff"
   );
-
-  // The single-file summary is itself the link.
   assert.match(renderer, /change-summary-link/, "a lone changed file is a link too");
   assert.match(
     renderer,
-    /type: "openFile", path: only\.path/,
-    "and its summary opens it"
+    /type: "openChangeDiff", path: only\.path/,
+    "and its summary shows the diff"
   );
+  assert.doesNotMatch(renderer, /type: "openFile"/, "no name in the card merely opens the file");
+  assert.match(renderer, /changeStat\(file\)/, "each listed file shows its line counts");
+  assert.match(renderer, /changeStat\(only\)/, "and so does a lone one");
 
-  // A deleted file is not linked — there is nothing to open.
-  assert.match(renderer, /file\.kind !== "deleted"/, "a deleted file stays plain text");
+  // The provider answers it, and falls back to opening the file when the
+  // snapshot is gone.
+  const handler = sliceFrom(provider, 'case "openChangeDiff"');
+  assert.ok(handler, "the provider must handle openChangeDiff");
+  assert.match(handler, /showTurnDiff/, "it shows the turn's diff");
+  assert.match(handler, /openPath/, "and opens the file when there is nothing to diff");
+});
 
-  // Reuses the existing openFile route the provider already handles.
-  assert.match(provider, /case "openFile"/, "the provider already opens files");
+test("the line counts draw nothing rather than a zero", () => {
+  const stat = sliceFrom(js, "function changeStat(file)");
+  assert.ok(stat, "changeStat must exist");
+  assert.match(stat, /file\.added > 0/, "no +0");
+  assert.match(stat, /file\.removed > 0/, "no -0");
+  assert.match(stat, /stat\.hidden = true/, "absent counts hide the span");
+  assert.match(css, /\.change-stat-added\s*\{[^}]*gitDecoration-addedResourceForeground/);
+  assert.match(css, /\.change-stat-removed\s*\{[^}]*gitDecoration-deletedResourceForeground/);
+});
+
+/*
+ * A big turn must not stand the card taller than the conversation it floats
+ * over. The decisions share the header row, the list folds past a few files,
+ * and an unfolded list scrolls inside a capped height.
+ */
+test("the change card stays compact however many files changed", () => {
+  const renderer = sliceFrom(js, "function renderChangeBar()");
+  assert.match(renderer, /head\.appendChild\(actions\)/, "Keep and Undo sit on the header row");
+  assert.match(renderer, /aria-expanded/, "the file list folds behind its header");
+  assert.match(renderer, /list\.hidden = !changeListOpen/, "and starts folded when asked to");
+  assert.match(
+    js,
+    /changeListOpen = pendingChanges\.files\.length <= CHANGE_LIST_OPEN_UP_TO/,
+    "a few files are shown straight away, a big turn is folded"
+  );
+  assert.match(css, /\.change-files \{[^}]*max-height:[^}]*overflow-y: auto/, "an open list scrolls");
+  assert.doesNotMatch(
+    css,
+    /\.change-bar \{[^}]*border: 1px solid var\(--vscode-focusBorder\)/,
+    "a waiting card does not wear the focus colour"
+  );
 });
 
 /** It shows while the diff is open, not only after the turn has finished. */

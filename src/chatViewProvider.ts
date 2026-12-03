@@ -394,6 +394,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         case "openFile":
           await this.openPath(String(message.path ?? ""));
           break;
+        case "openChangeDiff": {
+          // The change card's file links: what the turn did, not just the file.
+          // Without a snapshot any more there is nothing to diff against.
+          const target = String(message.path ?? "");
+          if (!target) break;
+          if (!(await this.session.showTurnDiff(target))) await this.openPath(target);
+          break;
+        }
         case "installKiro":
           this.runInTerminal(this.setupProfile().installCommand);
           // The terminal is the user's to drive, but the panel can watch for

@@ -8,6 +8,7 @@ import { AcpClient, needsShell, quote } from "./acpClient";
 import { ActiveReviewInfo, ChangeReviewer } from "./changeReviewer";
 import { isReadOnlyTool, isShellRequest, isWriteLikeTool } from "./writeTools";
 import { changedSinceBaseline, describeChange, TurnChange } from "./turnChanges";
+import { TurnDiffView } from "./turnDiff";
 import { AgentId, AgentProfile, agentArgs, agentIdOf, agentProfile, findAgent } from "./agents";
 import { isInsideAnyRoot, isInsideRoot } from "./workspacePaths";
 import { isStaleLock, lockedPidFrom, parseSessionLock, sessionLockPath } from "./sessionLocks";
@@ -485,6 +486,7 @@ export class KiroSession {
   /** The session a load in flight is bringing in; `sessionId` moves only once it answers. */
   private loadingSessionId: string | undefined;
   private readonly changeReviewer: ChangeReviewer;
+  private readonly turnDiff = new TurnDiffView();
   /** Baselines are captured before Kiro's built-in tools can touch disk. */
   private readonly turnBaselines = new Map<string, FileSnapshot>();
   private readonly directFileChanges = new Map<string, DirectFileChange>();
@@ -1981,6 +1983,7 @@ export class KiroSession {
 
   dispose(): void {
     this.changeReviewer.dispose();
+    this.turnDiff.dispose();
     this.cancelQueuedPermissions();
     this.client?.stop();
     this.client = undefined;
@@ -3276,6 +3279,26 @@ export class KiroSession {
     }
     this.output.appendLine(`Undid ${restored} of ${snapshots.length} changed file(s).`);
     return restored;
+  }
+
+  /**
+   * Show what the last turn did to one file, as a diff against its pre-turn
+   * snapshot. False when there is no snapshot for it any more (the card was
+   * answered, or another turn began), so the caller can open the file instead.
+   */
+  async showTurnDiff(full: string): Promise<boolean> {
+    const key = this.pathKey(full);
+    const before = this.lastTurnBaselines.find((snapshot) => this.pathKey(snapshot.full) === key);
+    if (!before) return false;
+    const now = this.snapshotSync(before.full);
+    await this.turnDiff.show(
+      before.full,
+      before.exists ? before.content : "",
+      now?.exists ?? false,
+      vscode.workspace.asRelativePath(before.full),
+      this.profile.label
+    );
+    return true;
   }
 
   /** Accept every pending hunk of the review on screen. */

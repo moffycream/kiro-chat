@@ -84,3 +84,49 @@ test("a handful of files are counted", () => {
 test("no files has nothing to say", () => {
   assert.equal(describeChange([]), "");
 });
+
+// ---- how much changed --------------------------------------------------
+
+test("each change carries the lines it added and removed", () => {
+  const before = "a\nb\nc\nd\n";
+  const after = "a\nB\nc\nd\ne\n";
+  const [change] = changedSinceBaseline(
+    [snap("/p/a.ts", true, before)],
+    (full) => ({ full, exists: true, content: after })
+  );
+  assert.equal(change.added, 2);
+  assert.equal(change.removed, 1);
+});
+
+test("a created file is all additions, a deleted one all removals", () => {
+  const out = changedSinceBaseline(
+    [snap("/p/new.ts", false, ""), snap("/p/gone.ts", true, "x\ny\nz\n")],
+    (full) =>
+      full.endsWith("new.ts")
+        ? { full, exists: true, content: "1\n2\n" }
+        : { full, exists: false, content: "" }
+  );
+  assert.deepEqual(
+    out.map((c) => [c.kind, c.added, c.removed]),
+    [["created", 2, 0], ["deleted", 0, 3]]
+  );
+});
+
+const { countLineChanges } = require("../out/lineDiff");
+
+test("counting trims the shared head and tail of a long file", () => {
+  const body = Array.from({ length: 20000 }, (_, i) => `line ${i}\n`);
+  const edited = [...body];
+  edited[10000] = "changed\n";
+  assert.deepEqual(countLineChanges(body.join(""), edited.join("")), { added: 1, removed: 1 });
+});
+
+test("a huge rewrite is counted, not diffed, and never reads as zero", () => {
+  const before = Array.from({ length: 3000 }, (_, i) => `old ${i}\n`).join("");
+  const after = Array.from({ length: 2500 }, (_, i) => `new ${i}\n`).join("");
+  assert.deepEqual(countLineChanges(before, after), { added: 2500, removed: 3000 });
+});
+
+test("a change in line endings alone still counts", () => {
+  assert.deepEqual(countLineChanges("a\nb\n", "a\r\nb\r\n"), { added: 2, removed: 2 });
+});

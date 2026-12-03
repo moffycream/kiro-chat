@@ -11,6 +11,8 @@
  * `test/turnChanges.test.js`.
  */
 
+import { countLineChanges } from "./lineDiff";
+
 export interface FileSnapshotLike {
   full: string;
   exists: boolean;
@@ -22,6 +24,9 @@ export interface TurnChange {
   /** Shown in the card; the caller supplies something workspace-relative. */
   label?: string;
   kind: "created" | "modified" | "deleted";
+  /** Lines added and removed against the pre-turn snapshot. */
+  added: number;
+  removed: number;
 }
 
 /**
@@ -41,17 +46,17 @@ export function changedSinceBaseline(
     const now = readNow(before.full);
     if (!now) continue;
 
-    if (!before.exists && now.exists) {
-      out.push({ path: before.full, kind: "created" });
-      continue;
-    }
-    if (before.exists && !now.exists) {
-      out.push({ path: before.full, kind: "deleted" });
-      continue;
-    }
-    if (before.exists && now.exists && before.content !== now.content) {
-      out.push({ path: before.full, kind: "modified" });
-    }
+    let kind: TurnChange["kind"] | undefined;
+    if (!before.exists && now.exists) kind = "created";
+    else if (before.exists && !now.exists) kind = "deleted";
+    else if (before.exists && now.exists && before.content !== now.content) kind = "modified";
+    if (!kind) continue;
+
+    const { added, removed } = countLineChanges(
+      before.exists ? before.content : "",
+      now.exists ? now.content : ""
+    );
+    out.push({ path: before.full, kind, added, removed });
   }
   return out;
 }

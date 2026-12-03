@@ -131,6 +131,42 @@ function backtrack(
   return reversed.reverse();
 }
 
+/** Past this many differing lines, `countLineChanges` stops diffing and counts. */
+const MAX_COUNTED_LINES = 4000;
+
+/**
+ * How many lines were added and removed, for the `+3 −1` beside a changed file.
+ *
+ * The common head and tail are trimmed first, so an edit in a long file costs
+ * only the region it touched. Myers' trace grows with the square of the edit
+ * distance, which is fine for one review and not for a whole turn's files at
+ * once, so a rewrite past `MAX_COUNTED_LINES` reports the differing region as
+ * removed and replaced — an upper bound, never an invented zero.
+ */
+export function countLineChanges(before: string, after: string): { added: number; removed: number } {
+  const oldLines = tokens(before);
+  const newLines = tokens(after);
+  let head = 0;
+  while (head < oldLines.length && head < newLines.length && oldLines[head] === newLines[head]) {
+    head++;
+  }
+  let tail = 0;
+  while (
+    tail < oldLines.length - head &&
+    tail < newLines.length - head &&
+    oldLines[oldLines.length - 1 - tail] === newLines[newLines.length - 1 - tail]
+  ) {
+    tail++;
+  }
+  const oldMiddle = oldLines.slice(head, oldLines.length - tail);
+  const newMiddle = newLines.slice(head, newLines.length - tail);
+  if (oldMiddle.length + newMiddle.length > MAX_COUNTED_LINES) {
+    return { added: newMiddle.length, removed: oldMiddle.length };
+  }
+  const diff = buildReviewDiff(oldMiddle.join(""), newMiddle.join(""), 0);
+  return { added: diff.additions, removed: diff.deletions };
+}
+
 /** Build line numbers and compact, three-context-line review hunks. */
 export function buildReviewDiff(before: string, after: string, context = 3): ReviewDiff {
   let oldLine = 1;

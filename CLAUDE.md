@@ -172,6 +172,26 @@ not ending in the extension matches no language, so the review would render as p
   generation up front and re-checks it after assigning `active`; a `cancelPending()` that
   arrived while the document was opening had nothing to cancel at the time.
 
+**A name in the keep-or-undo card opens a diff, not the file.** `openChangeDiff` →
+`KiroSession.showTurnDiff`, which looks the path up in `lastTurnBaselines` and hands
+`TurnDiffView` (`turnDiff.ts`) the snapshot for a `vscode.diff` against the file on disk. The
+lookup *is* the guard: a path from the webview that is not one of the turn's snapshots opens
+nothing but `openPath`, so the message cannot be used to read an arbitrary file. The left side
+is a `kiro-turn-before:` document whose path ends in the real basename for highlighting; the
+scheme is registered on first use, because the tests build `KiroSession` against a stub
+without `registerTextDocumentContentProvider`. The `+N −M` comes from `countLineChanges`
+(`lineDiff.ts`), which trims the common head and tail first and stops diffing past 4000
+differing lines — Myers' trace grows with the square of the edit distance, and the card counts
+every file of a turn at once.
+
+**The card is one row and folds; it floats over the transcript, so its height is the
+conversation's.** Keep and Undo share `.change-head` with the summary, the list folds behind
+a `.change-toggle` once a turn changes more than `CHANGE_LIST_OPEN_UP_TO` (3) files, and an
+open list scrolls under `max-height`. Two details: `.change-summary` is `flex: 1 1 13em`, not
+`auto` — with `auto` its nowrap text claims the row and the buttons wrap under it even when
+there is room — and the card takes `.input-shell`'s surface rather than `focusBorder`, which
+made a card that is only waiting look like it was demanding attention.
+
 **Supervision is one choice, and the mode is derived rather than stored.** `editModes.ts`
 (free of `vscode`, so `test/editModes.test.js` drives it) maps `manual` / `review` /
 `autopilot` onto the four write gates, and `editModeOf` reads them back. There is
